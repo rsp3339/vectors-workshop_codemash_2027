@@ -313,16 +313,6 @@ def classify(first_rel_rank, k=K, top_k_context=TOP_K_CONTEXT):
     raise NotImplementedError("implement classify")
 
 
-def reference_classify(first_rel_rank, k=K, top_k_context=TOP_K_CONTEXT):
-    if first_rel_rank is None:
-        return "context missing"
-    if first_rel_rank > k:
-        return "context noise"
-    if first_rel_rank > top_k_context:
-        return "context overflow"
-    return "retrieval succeeded"
-
-
 # %% [markdown]
 # ### CHECKPOINT 2
 
@@ -336,10 +326,10 @@ try:
     print("CP2 PASS — using your implementation")
 except NotImplementedError:
     print("CP2 — not implemented yet, using the reference")
-    classify = reference_classify
+    classify = lambda r: metrics.classify_failure(r, K, TOP_K_CONTEXT)
 except Exception as e:
     print(f"CP2 FAIL — {type(e).__name__}: {e}\n   using the reference")
-    classify = reference_classify
+    classify = lambda r: metrics.classify_failure(r, K, TOP_K_CONTEXT)
 
 # %% [markdown]
 # ### Triage the whole query set

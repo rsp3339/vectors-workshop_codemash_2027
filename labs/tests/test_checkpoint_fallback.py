@@ -49,6 +49,8 @@ for script in ("lab1_geometry/lab1.py", "lab2_ann_tuning/lab2.py",
                "lab3_hybrid/lab3.py", "lab4_rag_eval/lab4.py"):
     tasks, code, out = run_with_crashing_tasks(script)
     check(f"{script} has two TASK stubs", len(tasks) == 2, f"found {tasks}")
+    visible = re.findall(r"^def (reference_\w+)", (LABS / script).read_text(), re.M)
+    check(f"{script} keeps its references out of sight in wslib", not visible, f"found {visible}")
     check(f"{script} finishes when every TASK crashes", code == 0,
           f"exit {code}" + ("" if code == 0 else f"\n{out[-2000:]}"))
     for n, task in enumerate(tasks, 1):

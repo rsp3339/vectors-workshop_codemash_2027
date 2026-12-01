@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from wslib.metrics import (  # noqa: E402
-    bootstrap_delta, dcg_at_k, evaluate, format_delta, leaderboard,
+    bootstrap_delta, classify_failure, dcg_at_k, evaluate, format_delta, leaderboard,
     ndcg_at_k, per_query, recall_at_k, reciprocal_rank,
 )
 
@@ -109,6 +109,14 @@ mixed_a = {f"q{i}": (i % 7) / 10 for i in range(50)}
 mixed_b = {f"q{i}": (i % 7) / 10 + (0.4 if i % 5 == 0 else -0.08) for i in range(50)}
 mixed = bootstrap_delta(mixed_a, mixed_b, n_resamples=800, seed=3)
 print("\n  " + format_delta(mixed, "Δ nDCG@10"))
+
+# ── failure triage ─────────────────────────────────────────────────────────
+# k=10 candidates ranked, top 5 sent as context; boundaries sit at 5/6 and 10/11
+for rank, want in [(None, "context missing"), (73, "context noise"), (11, "context noise"),
+                   (10, "context overflow"), (6, "context overflow"),
+                   (5, "retrieval succeeded"), (1, "retrieval succeeded")]:
+    check(f"classify rank {rank} -> {want}",
+          float(classify_failure(rank, k=10, top_k_context=5) == want), 1.0)
 
 print("\n" + leaderboard({
     "dense":          {"recall@10": 0.71, "ndcg@10": 0.58, "mrr@10": 0.61},

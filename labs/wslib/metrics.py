@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Dict, Iterable, List, Mapping, Sequence
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 
 Qrels = Mapping[str, Mapping[str, int]]
 Run = Mapping[str, Sequence[str]]
@@ -75,6 +75,18 @@ def ndcg_at_k(ranked: Sequence[str], relevant: Mapping[str, int], k: int) -> flo
     if idcg == 0:
         return 0.0
     return dcg_at_k(ranked, relevant, k) / idcg
+
+
+def classify_failure(first_rel_rank: Optional[int], k: int, top_k_context: int) -> str:
+    """Where retrieval went wrong for one query, from the 1-based rank of its first
+    relevant document (None if it never appeared in the candidate pool)."""
+    if first_rel_rank is None:
+        return "context missing"
+    if first_rel_rank > k:
+        return "context noise"
+    if first_rel_rank > top_k_context:
+        return "context overflow"
+    return "retrieval succeeded"
 
 
 # ── aggregation over a query set ────────────────────────────────────────────

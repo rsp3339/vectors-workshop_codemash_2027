@@ -198,17 +198,6 @@ def sweep_ef(index, queries, truth, ef_values, k=10):
 # ### CHECKPOINT 2
 
 # %%
-def reference_sweep(index, queries, truth, ef_values, k=10):
-    rows = []
-    for ef in ef_values:
-        index.ef = ef
-        ids = index.search(queries, k).ids
-        r = recall_at_k(ids, truth, k)
-        t = time_queries(lambda q: index.search(q[None, :], k), list(queries))
-        rows.append({"ef": ef, "recall": r, "median_ms": t.median_ms, "qps": t.qps})
-    return rows
-
-
 try:
     sweep = sweep_ef(hnsw, queries, truth, EF_VALUES)
     assert [r["ef"] for r in sweep] == EF_VALUES, f"expected one row per ef in {EF_VALUES}"
@@ -221,10 +210,10 @@ try:
     print("CP2 PASS — using your sweep")
 except NotImplementedError:
     print("CP2 — not implemented yet, using the reference")
-    sweep = reference_sweep(hnsw, queries, truth, EF_VALUES)
+    sweep = indexes.sweep_ef(hnsw, queries, truth, EF_VALUES)
 except Exception as e:
     print(f"CP2 FAIL — {type(e).__name__}: {e}\n   using the reference")
-    sweep = reference_sweep(hnsw, queries, truth, EF_VALUES)
+    sweep = indexes.sweep_ef(hnsw, queries, truth, EF_VALUES)
 
 print(f"\n{'ef':>5} {'recall@10':>11} {'ms':>8} {'QPS':>9}")
 for r in sweep:

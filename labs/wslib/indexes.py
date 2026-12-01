@@ -19,6 +19,7 @@ from typing import List, Optional, Sequence, Tuple
 import numpy as np
 
 from .quiet import suppress_native_output
+from .timing import time_queries
 
 
 def _faiss():
@@ -308,3 +309,15 @@ def recall_vs_truth(approx_ids: np.ndarray, truth_ids: np.ndarray, k: int) -> fl
     for approx, truth in zip(approx_ids, truth_ids):
         hits += len(set(approx[:k].tolist()) & set(truth[:k].tolist()))
     return hits / (len(truth_ids) * k)
+
+
+def sweep_ef(index: "HNSWIndex", queries: np.ndarray, truth: np.ndarray,
+             ef_values: Sequence[int], k: int = 10) -> List[dict]:
+    """Index recall@k, median latency and QPS at each efSearch, one dict per ef."""
+    rows = []
+    for ef in ef_values:
+        index.ef = ef
+        r = recall_vs_truth(index.search(queries, k).ids, truth, k)
+        t = time_queries(lambda q: index.search(q[None, :], k), list(queries))
+        rows.append({"ef": ef, "recall": r, "median_ms": t.median_ms, "qps": t.qps})
+    return rows
