@@ -4,7 +4,8 @@ Turn `# %%`-delimited lab scripts into .ipynb files for Colab.
 
 The labs are authored as plain .py so they diff cleanly, run in CI, and can be
 executed top-to-bottom to check they still work. Attendees get notebooks with a
-Colab bootstrap cell prepended.
+Colab bootstrap cell prepended, and a solution notebook per lab in which each
+TASK function's body comes from the lab's solutions.py.
 
     python scripts/build_notebooks.py                  # all labs
     python scripts/build_notebooks.py lab2             # just one
@@ -21,6 +22,7 @@ Cell markers:
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import sys
 from pathlib import Path
@@ -239,6 +241,52 @@ subprocess.run([sys.executable, "scripts/verify_setup.py"])
 '''
 
 
+# ── solutions ──────────────────────────────────────────────────────────────
+
+
+SOLUTION_BANNER = """# %% [markdown]
+# > **Solution notebook.** Every TASK below is filled in. Try the lab notebook
+# > first. If you are stuck, copy the function you need into your own notebook,
+# > then re-run that cell and the CHECKPOINT below it.
+"""
+
+
+def fill_tasks(lab_src: str, solutions_src: str) -> str:
+    """The lab with each TASK function's body, after its docstring, replaced by
+    the body of the same-named function in solutions.py."""
+    sol_lines = solutions_src.split("\n")
+    bodies = {}
+    for node in ast.parse(solutions_src).body:
+        if isinstance(node, ast.FunctionDef):
+            assert sol_lines[node.lineno - 1].split("  #")[0].endswith(":"), \
+                f"solutions.py: keep the signature of {node.name} on one line"
+            bodies[node.name] = (sol_lines[node.lineno - 1].split("  #")[0],
+                                 sol_lines[node.lineno:node.end_lineno])
+
+    lab_lines = lab_src.split("\n")
+    tasks = [node for node in ast.parse(lab_src).body
+             if isinstance(node, ast.FunctionDef) and node.name in bodies]
+    missing = set(bodies) - {node.name for node in tasks}
+    assert not missing, f"solutions.py solves functions the lab does not define: {missing}"
+    for node in sorted(tasks, key=lambda n: n.lineno, reverse=True):
+        assert ast.get_docstring(node) is not None, f"TASK {node.name} needs a docstring"
+        signature, body = bodies[node.name]
+        assert lab_lines[node.lineno - 1] == signature, \
+            f"solutions.py: {node.name} must keep the lab's signature {lab_lines[node.lineno - 1]!r}"
+        lab_lines[node.body[0].end_lineno:node.end_lineno] = body
+    return "\n".join(lab_lines)
+
+
+def solution_notebook(py_path: Path, boot: str) -> Dict:
+    src = fill_tasks(py_path.read_text(encoding="utf-8"),
+                     (py_path.parent / "solutions.py").read_text(encoding="utf-8"))
+    return to_notebook(split_cells(SOLUTION_BANNER + "\n" + boot + "\n" + src))
+
+
+def solution_path(py_path: Path) -> Path:
+    return py_path.with_name(f"{py_path.stem}_solution.ipynb")
+
+
 # ── build ──────────────────────────────────────────────────────────────────
 
 
@@ -279,6 +327,9 @@ def main() -> int:
             stats = build(py, py.with_suffix(".ipynb"), boot)
             print(f"{py.name} -> {py.with_suffix('.ipynb').name}  "
                   f"({stats['code']} code, {stats['markdown']} markdown)")
+            solution_path(py).write_text(json.dumps(solution_notebook(py, boot), indent=1),
+                                         encoding="utf-8")
+            print(f"{'':<{len(py.name)}} -> {solution_path(py).name}")
 
     print()
     if not configured:
@@ -288,10 +339,14 @@ def main() -> int:
     print(f"repo   : {cfg.slug(args.repo)}  (branch {args.branch})")
     print(f"data   : {args.data_url or 'not published — Colab will build the cache'}")
     print("\nColab links for the setup slide and the pre-work email:")
-    for py in wanted:
-        rel = py.with_suffix(".ipynb").relative_to(ROOT)
-        path = f"{args.subdir}/{rel}" if args.subdir else str(rel)
-        print(f"  {py.parent.name:<18} {cfg.colab_url(path, args.repo, args.branch)}")
+    for label, notebook in [("", lambda py: py.with_suffix(".ipynb")),
+                            ("solutions", solution_path)]:
+        if label:
+            print(f"\n{label}:")
+        for py in wanted:
+            rel = notebook(py).relative_to(ROOT)
+            path = f"{args.subdir}/{rel}" if args.subdir else str(rel)
+            print(f"  {py.parent.name:<18} {cfg.colab_url(path, args.repo, args.branch)}")
     return 0
 
 

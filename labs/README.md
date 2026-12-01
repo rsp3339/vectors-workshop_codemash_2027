@@ -141,6 +141,15 @@ shown with its error type and message.
 python tests/test_checkpoint_fallback.py   # every lab finishes with every TASK crashing
 ```
 
+Each lab also has a solution notebook, `labN_solution.ipynb`, with every TASK
+filled in, for attendees who want to see working code after trying. Its bodies
+come from the lab's `solutions.py`; `scripts/build_notebooks.py` splices them in
+and prints the solution notebooks' Colab links after the labs'.
+
+```bash
+python tests/test_solutions.py   # each solution notebook is current and passes every checkpoint
+```
+
 ## wslib
 
 | module | what's in it |
