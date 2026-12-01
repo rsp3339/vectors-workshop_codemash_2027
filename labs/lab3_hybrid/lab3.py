@@ -256,8 +256,9 @@ for a, nd in rescued:
 # outlier-sensitive:
 
 # %%
-norm_before, _ = eval_fusion(linear_blend, weights=[0.5, 0.5], normalize=True)
-norm_after = eval_scaled(linear_blend, weights=[0.5, 0.5], normalize=True)
+# Your blend has no min-max option, so this uses wslib's, which does.
+norm_before, _ = eval_fusion(fusion.linear_blend, weights=[0.5, 0.5], normalize=True)
+norm_after = eval_scaled(fusion.linear_blend, weights=[0.5, 0.5], normalize=True)
 print(f"min-max normalised, alpha=0.5")
 print(f"  before x100 : ndcg@{K} {norm_before[f'ndcg@{K}']:.4f}")
 print(f"  after  x100 : ndcg@{K} {norm_after[f'ndcg@{K}']:.4f}   "
@@ -499,7 +500,7 @@ def eval_outlier(fuse_fn, **kw):
     return metrics.evaluate(run, c.qrels, ks=(K,))
 
 
-mm_out = eval_outlier(linear_blend, weights=[0.5, 0.5], normalize=True)
+mm_out = eval_outlier(fusion.linear_blend, weights=[0.5, 0.5], normalize=True)
 rrf_out = eval_outlier(rrf, k_const=best_k)
 
 print("one inflated top-1 score per query — rankings within each retriever unchanged\n")
