@@ -189,10 +189,15 @@ if root is None:
             "scripts/build_notebooks.py."
         )
 
-    print(f"cloning {{REPO_SLUG}} ...")
-    sh("git", "clone", "--depth", "1", "--branch", BRANCH,
-       f"https://github.com/{{REPO_SLUG}}.git", "/content/workshop")
-    root = os.path.join("/content/workshop", SUBDIR) if SUBDIR else "/content/workshop"
+    clone = "/content/workshop"
+    root = os.path.join(clone, SUBDIR) if SUBDIR else clone
+    # A restarted runtime keeps the clone on disk but starts back in /content.
+    if os.path.isdir(os.path.join(root, "wslib")):
+        print(f"reusing {{clone}} from earlier in this session")
+    else:
+        print(f"cloning {{REPO_SLUG}} ...")
+        sh("git", "clone", "--depth", "1", "--branch", BRANCH,
+           f"https://github.com/{{REPO_SLUG}}.git", clone)
 
     print("installing dependencies (~40s) ...")
     sh(sys.executable, "-m", "pip", "install", "-q",

@@ -1,6 +1,6 @@
 """
-ABOUTME: Checks each notebook's Colab bootstrap: a missing data archive fails at the
-ABOUTME: download rather than in tar, and setup installs the pinned packages, openai included.
+ABOUTME: Checks each notebook's Colab bootstrap: a missing data archive fails at the download
+ABOUTME: rather than in tar, setup installs the pinned packages, and survives a runtime restart.
 
 Needs no data cache and no network. Takes a few seconds.
 Run with:  python tests/test_colab_bootstrap.py
@@ -96,6 +96,29 @@ for nb in sorted(LABS.glob("lab*/lab*.ipynb")):
     check(f"{nb.name}: Colab setup installs the versions requirements.txt pins",
           bool(packages) and all(p in pins for p in packages),
           ", ".join(p for p in packages if p not in pins))
+
+# After a Colab restart the clone from the first run is still on disk, but the
+# kernel is back in /content with a fresh sys.path. Re-running setup must reuse
+# that clone: a second `git clone` into it fails.
+for nb in sorted(LABS.glob("lab*/lab*.ipynb")):
+    cells = json.loads(nb.read_text())["cells"]
+    setup = next("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        (tmp / "google").mkdir()
+        (tmp / "google" / "colab.py").write_text("")          # makes IN_COLAB true
+        clone = tmp / "content" / "workshop"
+        (clone / "labs" / "wslib").mkdir(parents=True)        # left by the first run
+        cell = setup.replace('"/content/workshop"', repr(str(clone)))
+        probe = (f"import sys; sys.path.insert(0, {str(tmp)!r})\n" + cell
+                 + "\nprint('CWD=' + os.getcwd())")
+        p = subprocess.run([sys.executable, "-c", probe], cwd=tmp / "content",
+                           capture_output=True, text=True)
+    cwd = re.search(r"^CWD=(.*)$", p.stdout, re.M)
+    check(f"{nb.name}: setup re-run after a Colab restart reuses the clone",
+          p.returncode == 0 and cwd is not None
+          and Path(cwd.group(1)).resolve() == (clone / "labs").resolve(),
+          (p.stdout + p.stderr).strip().splitlines()[-1] if p.returncode else "")
 
 print()
 if FAILED:
