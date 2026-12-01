@@ -129,8 +129,8 @@ try:
 except NotImplementedError:
     print("CP1 — not implemented yet, using the reference")
     normalize = embed.normalize
-except AssertionError as e:
-    print(f"CP1 FAIL — {e}\n   using the reference")
+except Exception as e:
+    print(f"CP1 FAIL — {type(e).__name__}: {e}\n   using the reference")
     normalize = embed.normalize
 
 print(f"  [3,4] -> {normalize(_probe)[0]}  (length {np.linalg.norm(normalize(_probe)[0]):.4f})")
@@ -253,8 +253,8 @@ try:
 except NotImplementedError:
     print("CP2 — not implemented yet, using the reference")
     truncate = lambda v, d: embed.normalize(v[:, :d])
-except AssertionError as e:
-    print(f"CP2 FAIL — {e}\n   using the reference")
+except Exception as e:
+    print(f"CP2 FAIL — {type(e).__name__}: {e}\n   using the reference")
     truncate = lambda v, d: embed.normalize(v[:, :d])
 
 # %% [markdown]

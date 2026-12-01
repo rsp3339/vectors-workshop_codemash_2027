@@ -175,8 +175,8 @@ try:
 except NotImplementedError:
     print("CP1 — not implemented yet, using the reference")
     linear_blend = fusion.linear_blend
-except AssertionError as e:
-    print(f"CP1 FAIL — {e}\n   using the reference")
+except Exception as e:
+    print(f"CP1 FAIL — {type(e).__name__}: {e}\n   using the reference")
     linear_blend = fusion.linear_blend
 
 # %% [markdown]
@@ -298,8 +298,8 @@ try:
 except NotImplementedError:
     print("CP2 — not implemented yet, using the reference")
     rrf = fusion.rrf
-except AssertionError as e:
-    print(f"CP2 FAIL — {e}\n   using the reference")
+except Exception as e:
+    print(f"CP2 FAIL — {type(e).__name__}: {e}\n   using the reference")
     rrf = fusion.rrf
 
 _ids, _sc = fusion.rrf_with_scores([_a, _b])

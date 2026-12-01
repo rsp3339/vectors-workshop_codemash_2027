@@ -134,7 +134,12 @@ MPLBACKEND=Agg python lab2_ann_tuning/lab2.py
 
 Cells marked `TASK` are for attendees to write; each `CHECKPOINT` falls back to a
 reference implementation and says so, so nobody is ever blocked by an earlier
-step.
+step. That holds whether the attempt is missing, wrong, or crashes; a crash is
+shown with its error type and message.
+
+```bash
+python tests/test_checkpoint_fallback.py   # every lab finishes with every TASK crashing
+```
 
 ## wslib
 

@@ -139,8 +139,8 @@ def _resolve(fn, reference):
     except NotImplementedError:
         print("CP1 — not implemented yet, using the reference so you can continue")
         return reference
-    except AssertionError as e:
-        print(f"CP1 FAIL — {e}\n   using the reference so you can continue")
+    except Exception as e:
+        print(f"CP1 FAIL — {type(e).__name__}: {e}\n   using the reference so you can continue")
         return reference
 
 
@@ -214,6 +214,9 @@ try:
     print("CP2 PASS — using your sweep")
 except NotImplementedError:
     print("CP2 — not implemented yet, using the reference")
+    sweep = reference_sweep(hnsw, queries, truth, EF_VALUES)
+except Exception as e:
+    print(f"CP2 FAIL — {type(e).__name__}: {e}\n   using the reference")
     sweep = reference_sweep(hnsw, queries, truth, EF_VALUES)
 
 print(f"\n{'ef':>5} {'recall@10':>11} {'ms':>8} {'QPS':>9}")

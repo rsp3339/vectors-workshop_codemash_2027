@@ -127,8 +127,8 @@ try:
 except NotImplementedError:
     print("CP1 — not implemented yet, using the reference")
     ndcg_at_k = metrics.ndcg_at_k
-except AssertionError as e:
-    print(f"CP1 FAIL — {e}\n   using the reference")
+except Exception as e:
+    print(f"CP1 FAIL — {type(e).__name__}: {e}\n   using the reference")
     ndcg_at_k = metrics.ndcg_at_k
 
 print(f"  perfect order      -> {ndcg_at_k(['d1', 'd3', 'd5'], _rel, 3):.4f}")
@@ -337,8 +337,8 @@ try:
 except NotImplementedError:
     print("CP2 — not implemented yet, using the reference")
     classify = reference_classify
-except AssertionError as e:
-    print(f"CP2 FAIL — {e}\n   using the reference")
+except Exception as e:
+    print(f"CP2 FAIL — {type(e).__name__}: {e}\n   using the reference")
     classify = reference_classify
 
 # %% [markdown]
