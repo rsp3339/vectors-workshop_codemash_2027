@@ -30,10 +30,8 @@ CHUNK_CONFIGS = [
     ("fixed", 256, 0),         # cuts wherever it lands — the cautionary one
 ]
 
-# Must match Lab 4's constants or the rerank cache key won't hit.
+# Must match Lab 4's constants or its reranker will score pairs live.
 RERANK_CANDIDATES = 100
-RERANK_RRF_K = 60
-RERANK_DEPTH = 30
 RERANK_CHARS = 1200
 
 
@@ -122,7 +120,7 @@ def main() -> int:
                                           rebuild=args.rebuild)
 
     if args.rerank:
-        from wslib import fusion, rerank as rerank_mod, sparse
+        from wslib import rerank as rerank_mod, sparse
         from wslib.indexes import ExactIndex
         print()
         print("precomputing cross-encoder scores (slow, once — Lab 4 reads the cache)")
@@ -130,17 +128,16 @@ def main() -> int:
         qtexts = [jq_[q] for q in qids]
         dense_i = ExactIndex(docs)
         bm25 = sparse.BM25Index(c.texts)
-        d_res = [(dense_i.search(qvecs[i][None, :], RERANK_CANDIDATES).ids[0],
-                  dense_i.search(qvecs[i][None, :], RERANK_CANDIDATES).scores[0])
-                 for i in range(len(qids))]
-        b_res = [bm25.search(t, RERANK_CANDIDATES) for t in qtexts]
-        cands = [fusion.rrf([d_res[i], b_res[i]], k_const=RERANK_RRF_K)[:RERANK_DEPTH]
+        # Lab 4 reranks a fused top slice of these two lists. Score ties break
+        # differently on other CPUs, so precompute every pair either list holds,
+        # not just the slice this machine happens to produce.
+        pools = [sorted(set(map(int, dense_i.search(qvecs[i][None, :], RERANK_CANDIDATES).ids[0]))
+                        | set(map(int, bm25.search(qtexts[i], RERANK_CANDIDATES)[0])))
                  for i in range(len(qids))]
         texts = [t[:RERANK_CHARS] for t in c.texts]
-        with stopwatch(f"  {len(qids) * RERANK_DEPTH:,} pairs"):
+        with stopwatch(f"  {sum(len(p) for p in pools):,} pairs"):
             rerank_mod.CrossEncoderReranker().rerank_all(
-                qtexts, cands, texts,
-                cache_tag=f"{args.dataset}-h{RERANK_RRF_K}-d{RERANK_DEPTH}-t{RERANK_CHARS}")
+                qtexts, pools, texts, cache_tag=f"{args.dataset}-t{RERANK_CHARS}")
 
     print()
     print(f"corpus vectors : {docs.shape}  {bytes_human(docs.nbytes)}")

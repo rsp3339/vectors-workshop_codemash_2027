@@ -111,6 +111,26 @@ check("lab4 bootstraps RRF k=60 against k=1",
       re.search(r"Δ nDCG@10 \(hybrid rrf k=60 - hybrid rrf k=1\) [+-]\d\.\d{4}\s+95% CI",
                 out) is not None)
 
+# the reranker reads precomputed scores instead of scoring live (28 min on Colab)
+check("lab4 reranks from the precomputed pair scores",
+      re.search(r"reranker cache hit: all [\d,]+ pairs", out) is not None
+      and "pairs on CPU" not in out)
+
+# the README's rerank numbers are the ones Lab 4 prints
+readme = (LABS / "README.md").read_text().replace("−", "-")
+printed_row = re.search(r"^hybrid \+ rerank\s+[\d.]+\s+([\d.]+)\s+[\d.]+\s+([\d.]+)\s+([\d.]+)$", out, re.M)
+quoted_row = re.search(r"^\| hybrid \+ rerank \| ([\d.]+) \| \*\*([\d.]+)\*\* \| \*\*([\d.]+)\*\* \|$",
+                       readme, re.M)
+check("README rerank leaderboard row matches lab4",
+      bool(printed_row and quoted_row) and printed_row.groups() == quoted_row.groups(),
+      f"printed {printed_row and printed_row.groups()} vs quoted {quoted_row and quoted_row.groups()}")
+printed_ci = re.search(r"Δ nDCG@10 \(hybrid \+ rerank - hybrid rrf k=60\) ([+-][\d.]+)\s+95% CI "
+                       r"\[([+-][\d.]+), ([+-][\d.]+)\]", out)
+quoted_ci = re.search(r"^\| hybrid \+ rerank \| ([+-][\d.]+) \| \[([+-][\d.]+), ([+-][\d.]+)\]", readme, re.M)
+check("README rerank significance row matches lab4's bootstrap",
+      bool(printed_ci and quoted_ci) and printed_ci.groups() == quoted_ci.groups(),
+      f"printed {printed_ci and printed_ci.groups()} vs quoted {quoted_ci and quoted_ci.groups()}")
+
 # reranker cost is compared with a time the lab actually measured
 m_dense = re.search(r"^dense retrieval: ([\d.]+)s", out, re.M)
 m_claim = re.search(r"dense retrieval searched all ([\d,]+) documents for (\d+) "

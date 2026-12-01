@@ -230,7 +230,7 @@ print(f"  dense retrieval searched all {len(c):,} documents for {len(qids)} quer
 with stopwatch(f"rerank {len(qids)} x {RERANK_DEPTH}"):
     reranked = reranker.rerank_all(
         qtexts, hybrid_cands, rerank_texts,
-        cache_tag=f"nfcorpus-h{BEST_RRF}-d{RERANK_DEPTH}-t{RERANK_CHARS}")
+        cache_tag=f"nfcorpus-t{RERANK_CHARS}")
 
 runs["hybrid + rerank"] = {qids[i]: c.ids(reranked[i][:K]) for i in range(len(qids))}
 s = metrics.evaluate(runs["hybrid + rerank"], c.qrels, ks=(K,))

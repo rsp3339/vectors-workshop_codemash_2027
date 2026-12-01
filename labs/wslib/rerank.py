@@ -9,8 +9,9 @@ That asymmetry is the whole design: retrieve wide and cheap, then re-score a
 narrow candidate set expensively. Reranking 50 candidates is affordable;
 reranking a million documents is not a thing you do.
 
-Scores are cached to .npy keyed by the exact (model, query, candidate) set, so
-re-running a lab cell is instant.
+Scores are cached per (query, document) pair, so re-running a lab cell is
+instant, and a candidate list that comes out in a different order on another
+CPU still finds its scores.
 """
 
 from __future__ import annotations
@@ -25,6 +26,62 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 # ~90 MB, CPU-friendly, the standard MS MARCO cross-encoder.
 DEFAULT_RERANKER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+
+def _rank(candidate_ids: Sequence[int], scores: np.ndarray) -> List[int]:
+    """Candidate ids by score, best first; equal scores fall back to the lower id,
+    so the result never depends on the order the candidates arrived in."""
+    ids = np.asarray(candidate_ids, dtype=np.int64)
+    return [int(ids[i]) for i in np.lexsort((ids, -scores))]
+
+
+class PairScores:
+    """Cross-encoder scores stored per (query, document) pair.
+
+    A pair's score depends only on the model and the two texts. Retrieval score
+    ties break differently on different CPUs, which reorders candidate lists, so
+    the cache must not depend on the list — only on the pairs in it.
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        self._scores: Dict[Tuple[str, int], float] = {}
+        self.added = 0
+
+    @classmethod
+    def load(cls, data_dir: Path | str, cache_tag: str, model_name: str) -> "PairScores":
+        model_hash = hashlib.sha1(model_name.encode()).hexdigest()[:12]
+        store = cls(Path(data_dir) / f"rerank_{cache_tag}_{model_hash}.npz")
+        if store.path.exists():
+            blob = np.load(store.path)
+            queries = blob["queries"]
+            for qi, doc, score in zip(blob["query_index"], blob["doc"], blob["score"]):
+                store._scores[(str(queries[qi]), int(doc))] = float(score)
+        return store
+
+    def __len__(self) -> int:
+        return len(self._scores)
+
+    def get(self, query: str, doc: int) -> Optional[float]:
+        return self._scores.get((query, int(doc)))
+
+    def add(self, query: str, docs: Sequence[int], scores: Sequence[float]) -> None:
+        for doc, score in zip(docs, scores):
+            self._scores[(query, int(doc))] = float(score)
+        self.added += len(docs)
+
+    def save(self) -> None:
+        queries = sorted({q for q, _ in self._scores})
+        index = {q: i for i, q in enumerate(queries)}
+        keys = list(self._scores)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(
+            self.path,
+            queries=np.array(queries, dtype=str),
+            query_index=np.array([index[q] for q, _ in keys], dtype=np.int32),
+            doc=np.array([d for _, d in keys], dtype=np.int64),
+            score=np.array([self._scores[k] for k in keys], dtype=np.float32),
+        )
 
 
 class CrossEncoderReranker:
@@ -59,9 +116,7 @@ class CrossEncoderReranker:
         """Reorder candidate ids by cross-encoder score, best first."""
         if len(candidate_ids) == 0:
             return []
-        s = self.score(query, [texts[i] for i in candidate_ids])
-        order = np.argsort(-s)
-        return [int(candidate_ids[i]) for i in order]
+        return _rank(candidate_ids, self.score(query, [texts[i] for i in candidate_ids]))
 
     # ── batch over a whole query set, with a cache ─────────────────────────
 
@@ -74,43 +129,31 @@ class CrossEncoderReranker:
         data_dir: Path | str = DATA_DIR,
         verbose: bool = True,
     ) -> List[List[int]]:
-        """Rerank every query's candidate list. Cached by content hash.
+        """Rerank every query's candidate list, scoring only pairs not yet cached.
 
-        The cache key covers the model, the queries, and the exact candidate ids,
-        so changing the retrieval config correctly invalidates it.
+        `cache_tag` names the scores' provenance — dataset and any text
+        truncation — because the cache stores scores, not the texts behind them.
+        Without a tag, every pair is scored live.
         """
-        data_dir = Path(data_dir)
-        path = None
-        if cache_tag:
-            h = hashlib.sha1()
-            h.update(self.model_name.encode())
-            for q, cand in zip(queries, candidates):
-                h.update(q.encode())
-                h.update(np.asarray(cand, dtype=np.int64).tobytes())
-            path = data_dir / f"rerank_{cache_tag}_{h.hexdigest()[:12]}.npz"
-            if path.exists():
-                blob = np.load(path, allow_pickle=True)
-                if verbose:
-                    print(f"  reranker cache hit ({path.name})")
-                return [list(map(int, row)) for row in blob["order"]]
-
+        store = PairScores.load(data_dir, cache_tag, self.model_name) if cache_tag \
+            else PairScores(Path(data_dir) / "unused")
+        todo = [[int(d) for d in cand if store.get(q, d) is None]
+                for q, cand in zip(queries, candidates)]
         total = sum(len(c) for c in candidates)
+        live = sum(len(t) for t in todo)
         if verbose:
-            print(f"  scoring {total:,} (query, document) pairs on CPU ...")
+            if live:
+                print(f"  scoring {live:,} (query, document) pairs on CPU ...")
+            else:
+                print(f"  reranker cache hit: all {total:,} pairs ({store.path.name})")
 
-        out: List[List[int]] = []
-        for q, cand in zip(queries, candidates):
-            out.append(self.rerank(q, list(cand), texts))
-
-        if path is not None:
-            data_dir.mkdir(parents=True, exist_ok=True)
-            padded = np.full((len(out), max((len(r) for r in out), default=0)), -1,
-                             dtype=np.int64)
-            for i, row in enumerate(out):
-                padded[i, :len(row)] = row
-            np.savez_compressed(path, order=padded)
+        for q, docs in zip(queries, todo):
+            if docs:
+                store.add(q, docs, self.score(q, [texts[d] for d in docs]))
+        if cache_tag and store.added:
+            store.save()
             if verbose:
-                print(f"  cached to {path.name}")
-            return [[int(x) for x in row if x >= 0] for row in padded]
+                print(f"  cached {store.added:,} new pairs to {store.path.name}")
 
-        return out
+        return [_rank(cand, np.array([store.get(q, d) for d in cand], dtype=np.float32))
+                for q, cand in zip(queries, candidates)]

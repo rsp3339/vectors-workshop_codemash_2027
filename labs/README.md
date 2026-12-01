@@ -112,6 +112,7 @@ once and both the bootstrap cells and the Colab links follow.
 #    edit REPO in scripts/workshop_config.py   (or export WORKSHOP_REPO)
 
 # 2. build the ~113 MB data cache archive so Colab users skip prepare_data
+python tests/test_rerank_cache.py      # every pair Lab 4 can rerank, on any CPU, is cached
 python scripts/make_data_archive.py
 gh release create workshop-data workshop-data.tar.gz --notes 'lab data cache'
 #    paste the asset's download URL into DATA_URL in workshop_config.py
@@ -284,7 +285,7 @@ On NFCorpus, graded judgements, 323 queries:
 | bm25 | 0.1522 | 0.3071 | 0.5085 |
 | hybrid rrf k=1 | **0.1698** | 0.3415 | 0.5442 |
 | hybrid rrf k=60 | 0.1639 | 0.3426 | 0.5467 |
-| hybrid + rerank | 0.1668 | **0.3526** | **0.5702** |
+| hybrid + rerank | 0.1668 | **0.3534** | **0.5738** |
 | chunked sentence-512 | 0.1610 | 0.3345 | 0.5270 |
 | chunked fixed-256 | 0.1552 | 0.3090 | 0.4822 |
 
@@ -299,14 +300,14 @@ whole documents; `fixed-256` cuts 84% and loses. That's the chunking slide,
 measured.
 
 **Reranking cannot move recall.** It reorders existing candidates — recall@10
-barely budges while nDCG@10 gains 0.010 and MRR gains 0.024. If a metric doesn't
+barely budges while nDCG@10 gains 0.011 and MRR gains 0.027. If a metric doesn't
 respond to a reranker, ask whether that metric can see ordering at all.
 
 ### The significance result is the best thing in this lab
 
 | change | Δ nDCG@10 | 95% CI | verdict |
 |---|---|---|---|
-| hybrid + rerank | +0.0100 | [−0.0030, +0.0231] | **cannot claim it** |
+| hybrid + rerank | +0.0107 | [−0.0026, +0.0243] | **cannot claim it** |
 | chunked sentence-512 | +0.0157 | [+0.0026, +0.0288] | can claim it |
 | chunked fixed-256 | −0.0098 | [−0.0246, +0.0055] | cannot claim it |
 
