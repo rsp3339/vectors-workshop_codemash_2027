@@ -211,6 +211,13 @@ def reference_sweep(index, queries, truth, ef_values, k=10):
 
 try:
     sweep = sweep_ef(hnsw, queries, truth, EF_VALUES)
+    assert [r["ef"] for r in sweep] == EF_VALUES, f"expected one row per ef in {EF_VALUES}"
+    for r in sweep:
+        hnsw.ef = r["ef"]
+        want = indexes.recall_vs_truth(hnsw.search(queries, 10).ids, truth, 10)
+        assert abs(r["recall"] - want) < 1e-9, \
+            f"ef={r['ef']}: expected recall {want:.4f}, got {r['recall']:.4f}"
+        assert r["median_ms"] > 0 and r["qps"] > 0, f"ef={r['ef']}: timings must be positive"
     print("CP2 PASS — using your sweep")
 except NotImplementedError:
     print("CP2 — not implemented yet, using the reference")
